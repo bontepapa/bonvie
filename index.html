@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Bonvie</title>
+  <meta name="theme-color" content="#ffb6c1">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: #0b0b10;
+      color: #e5e7eb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #stage {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 24px 16px;
+    }
+    /* The device: a black screen that shows only the character */
+    #device {
+      background: #16161d;
+      border-radius: 44px;
+      padding: 16px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.8), inset 0 2px 6px rgba(255,255,255,0.06);
+    }
+    #screen-bezel {
+      border-radius: 30px;
+      overflow: hidden;
+      background: #000;
+    }
+    #viewport-container {
+      position: relative;
+      width: min(86vw, 320px, calc((100vh - 80px) * 263 / 569));
+      aspect-ratio: 263 / 569;
+      background: #000;
+    }
+    /* On a phone or tablet the game fills the whole screen: no frame, no development panel
+       (the game screen's size is set by the script, see fitScreen) */
+    body.phone { background: #000; overflow: hidden; height: 100dvh; min-height: 0; }
+    body.phone #stage { padding: 0; gap: 0; width: 100vw; height: 100dvh; }
+    body.phone #device { background: none; border-radius: 0; padding: 0; box-shadow: none; }
+    body.phone #screen-bezel { border-radius: 0; }
+    body.phone #viewport-container { aspect-ratio: auto; }
+    body.phone #dev-panel { display: none; }
+    body.release #dev-panel, body.release #dev-speed { display: none; }
+    body.phone #dev-speed { top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left)); }
+    #tama-canvas {
+      position: relative;
+      z-index: 1;
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #dev-speed {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      z-index: 2;
+      padding: 3px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.55);
+      color: #a3e635;
+      font: 9px/1.35 ui-monospace, monospace;
+      white-space: pre;
+      pointer-events: none;
+    }
+    #tama-trail {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #tama-3d {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: none;
+    }
+    /* Development-only controls, kept off the device screen */
+    #dev-panel {
+      width: 280px;
+      background: #161a22;
+      border: 1px solid #262b36;
+      border-radius: 16px;
+      padding: 16px;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #dev-panel label { display: block; margin-top: 4px; }
+    #dev-panel h2 { font-size: 14px; color: #9ca3af; font-weight: 700; }
+    #dev-panel h3 { font-size: 12px; color: #9ca3af; font-weight: 600; margin-bottom: 6px; }
+    .dev-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dev-btn {
+      background: #232937;
+      color: #e5e7eb;
+      border: 1px solid #343b4b;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .dev-btn:hover { background: #2c3445; }
+    .dev-btn.active { background: #3b4a6b; border-color: #5b6f9c; }
+    #dev-expression, #dev-render, #dev-elasticity, #dev-physics {
+      width: 100%;
+      background: #232937;
+      color: #e5e7eb;
+      border: 1px solid #343b4b;
+      border-radius: 10px;
+      padding: 7px 8px;
+      font-size: 12px;
+    }
+    #dev-readout { line-height: 1.7; color: #d1d5db; }
+    #dev-message { min-height: 18px; color: #fbbf24; font-size: 12px; }
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.96);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      color: #f8fafc;
+      z-index: 25;
+      text-align: center;
+    }
+    button.btn-action {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      color: #0f172a;
+      border: 2px solid #ff7b95;
+      border-radius: 16px;
+      padding: 10px 2px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px #e25b77;
+      transition: all 0.08s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    button.btn-action:active { transform: translateY(3px); box-shadow: 0 1px #e25b77; }
+    button.primary {
+      background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+      color: #fff;
+      border: 2px solid #be123c;
+      box-shadow: 0 4px #9f1239;
+    }
+    button.gold {
+      background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+      color: #713f12;
+      border: 2px solid #ca8a04;
+      box-shadow: 0 4px #a16207;
+    }
+    .shop-card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+  </style>
+  <script type="module" crossorigin src="./assets/index-CoIeopQT.js"></script>
+<link rel="manifest" href="./manifest.webmanifest"></head>
+<body>
+  <main id="stage">
+    <div id="device">
+      <div id="screen-bezel">
+        <div id="viewport-container">
+          <canvas id="tama-canvas"></canvas>
+          <div id="dev-speed"></div>
+          <canvas id="tama-trail"></canvas>
+          <canvas id="tama-3d"></canvas>
+
+          <!-- 상점 오버레이 -->
+          <div id="shop-overlay" class="overlay-screen">
+            <h3 style="margin-bottom: 6px; color:#fde047; font-size:16px;">🛒 상점</h3>
+            <p id="shop-gp-display" style="font-size:12px; font-weight:bold; margin-bottom:10px; color:#fef08a;">내 보유금: 100 GP</p>
+            <div id="shop-item-list" style="width:100%; max-width:280px; max-height:220px; overflow-y:auto;"></div>
+            <button id="btn-close-shop" class="btn-action primary" style="margin-top: 12px; width: 110px; padding:8px;">상점 나가기</button>
+          </div>
+
+          <!-- 세포 뷰 오버레이 -->
+          <div id="cell-view-overlay" class="overlay-screen">
+            <h3 style="margin-bottom: 12px;">🔬 Tama Cell View</h3>
+            <div id="cell-stats" style="font-size:12px; text-align:left; line-height:1.9; width:100%; max-width:260px; background:rgba(0,0,0,0.5); padding:12px; border-radius:12px; border:1px solid #446622;"></div>
+            <button id="btn-close-cell" class="btn-action primary" style="margin-top: 14px; width: 120px;">돋보기 닫기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside id="dev-panel">
+      <h2>개발용 패널</h2>
+      <section>
+        <h3>캐릭터</h3>
+        <div class="dev-row">
+          <button class="dev-btn" data-field="Land">분홍 젤리 (Land)</button>
+          <button class="dev-btn" data-field="Sky">노란 구름 (Sky)</button>
+          <button class="dev-btn" data-field="Water">파란 유령 (Water)</button>
+        </div>
+      </section>
+      <section>
+        <h3>물리 방식 (실험)</h3>
+        <select id="dev-physics">
+          <option value="field">기존 (그림 휘기)</option>
+          <option value="swing" selected>기존 + 흐물흐물 잡기 (잡고 흔들면 출렁)</option>
+          <option value="grab">기존 + 잡기 개선</option>
+          <option value="gravity">기존 + 잡기 + 중력 (들어 올리기)</option>
+          <option value="mesh">새 방식 (형태 그물)</option>
+        </select>
+        <label><input type="checkbox" id="dev-balloon" checked> 부피 유지 (풍선, 기존 방식에만)</label>
+        <label><input type="checkbox" id="dev-balloon2"> 부피 유지 2 (압력: 끝까지 찌그러지고, 막히지 않은 쪽으로 고르게 부풀기)</label>
+        <label><input type="checkbox" id="dev-wallbounce"> 벽에 부딪히면 튕기기 (중력 방식에서)</label>
+        <label><input type="checkbox" id="dev-wobble"> 움직일 때 테두리 출렁임</label>
+        <label><input type="checkbox" id="dev-trail"> 움직일 때 잔상</label>
+        <label><input type="checkbox" id="dev-goo" checked> 찌그러지면 녹아 붙기 (다리 사이 틈이 메워져 외곽선이 매끈하게)</label>
+      </section>
+      <section>
+        <h3>탄력 단계</h3>
+        <select id="dev-elasticity">
+          <option value="1">1 · 단단 (기존)</option>
+          <option value="2">2</option>
+          <option value="3">3 · 중간</option>
+          <option value="4">4</option>
+          <option value="5" selected>5 · 아주 말랑</option>
+        </select>
+      </section>
+      <section>
+        <h3>그리기 방식 (실험)</h3>
+        <select id="dev-render">
+          <option value="flat" selected>평면 (기존)</option>
+          <option value="thick">평면 + 두께감</option>
+          <option value="gloss">평면 + 움직이는 광택</option>
+          <option value="matte">평면 + 무광 광택</option>
+          <option value="shade">A: 입체 음영</option>
+          <option value="3d">B: 3D</option>
+        </select>
+      </section>
+      <section>
+        <h3>표정 미리보기</h3>
+        <select id="dev-expression">
+          <option value="">자동 (상태대로)</option>
+          <option value="neutral">기본</option>
+          <option value="sick">아픔</option>
+          <option value="sleep">잠</option>
+          <option value="sleepy">졸림</option>
+          <option value="sleepier">더 졸림</option>
+        </select>
+      </section>
+      <section>
+        <h3>상태</h3>
+        <div id="dev-readout"></div>
+        <div id="dev-message"></div>
+      </section>
+      <section>
+        <h3>기존 기능 (나중에 손가락 동작으로 바꿀 예정)</h3>
+        <div class="dev-row">
+          <button id="btn-feed" class="dev-btn">🍙 밥주기</button>
+          <button id="btn-clean" class="dev-btn">🧻 청소</button>
+          <button id="btn-cure" class="dev-btn">💉 치료</button>
+          <button id="btn-egghunt" class="dev-btn">🧺 알탐색</button>
+          <button id="btn-cell" class="dev-btn">🔬 세포</button>
+          <button id="btn-open-shop" class="dev-btn">🛒 상점</button>
+          <button id="btn-tire" class="dev-btn">😪 졸리게</button>
+          <button id="btn-rested" class="dev-btn">☀️ 다 잤음</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+</body>
+</html>
